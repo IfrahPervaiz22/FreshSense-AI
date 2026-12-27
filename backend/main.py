@@ -1,21 +1,24 @@
 import os
 from typing import Optional
-from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
-from app.database import Base, GroceryItem, ShoppingItem, engine, get_db
+from app.auth import (
+    AuthenticationRequiredError,
+    SameOriginMutationError,
+    clear_session_cookie,
+)
+from app.database import GroceryItem, ShoppingItem, get_db
 from app.ml.placeholders import (
     detect_freshness_cnn,
     detect_groceries_yolo,
     estimate_calories_pytorch,
     predict_waste_risk_sklearn,
 )
-
-load_dotenv()
-Base.metadata.create_all(bind=engine)
+from app.routers.auth import router as auth_router
+from app.routers.groceries import router as groceries_router
 
 app = FastAPI(
     title="FreshSense AI Backend",
@@ -33,48 +36,40 @@ app.add_middleware(
 )
 
 
-class GroceryCreate(BaseModel):
-    name: str
-    category: str = "Produce"
-    quantity: float = Field(gt=0, default=1.0)
-    unit: str = "pcs"
-    purchase_date: str
-    expiry_date: str
-    storage_location: str = "Fridge"
-    estimated_cost: float = Field(ge=0, default=0.0)
-    notes: Optional[str] = ""
+@app.exception_handler(AuthenticationRequiredError)
+async def authentication_required_handler(
+    request: Request,
+    _exception: AuthenticationRequiredError,
+) -> JSONResponse:
+    response = JSONResponse(
+        status_code=401,
+        content={"error": "Authentication required."},
+        headers={"Cache-Control": "no-store"},
+    )
+    if getattr(request.state, "clear_session_cookie", False):
+        clear_session_cookie(response)
+    return response
+
+
+@app.exception_handler(SameOriginMutationError)
+async def same_origin_required_handler(
+    _request: Request,
+    _exception: SameOriginMutationError,
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=403,
+        content={"error": "This request origin is not allowed."},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+app.include_router(auth_router)
+app.include_router(groceries_router)
 
 
 @app.get("/api/health")
 def health():
     return {"status": "ok", "backend": "fastapi", "database": "sqlite"}
-
-
-@app.get("/api/groceries")
-def list_groceries(status: str = "active", db: Session = Depends(get_db)):
-    q = db.query(GroceryItem)
-    if status != "all":
-        q = q.filter(GroceryItem.status == status)
-    return q.order_by(GroceryItem.expiry_date.asc()).all()
-
-
-@app.post("/api/groceries", status_code=201)
-def create_grocery(payload: GroceryCreate, db: Session = Depends(get_db)):
-    item = GroceryItem(**payload.model_dump(), status="active")
-    db.add(item)
-    db.commit()
-    db.refresh(item)
-    return item
-
-
-@app.delete("/api/groceries/{item_id}")
-def delete_grocery(item_id: int, db: Session = Depends(get_db)):
-    item = db.query(GroceryItem).filter(GroceryItem.id == item_id).first()
-    if not item:
-        raise HTTPException(status_code=404, detail="Grocery item not found")
-    db.delete(item)
-    db.commit()
-    return {"deleted": True, "id": item_id}
 
 
 @app.get("/api/shopping")
