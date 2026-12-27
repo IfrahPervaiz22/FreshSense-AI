@@ -1,0 +1,83 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-sage-50: #F4F7F4;
+  --color-sage-100: #E8EFEA;
+  --color-sage-200: #D1DFD5;
+  --color-sage-300: #B0C8B8;
+  --color-sage-400: #7FA38C;
+  --color-sage-500: #517C64;
+  --color-sage-600: #3D6B53;
+  --color-sage-700: #2F5642;
+  --color-sage-800: #234031;
+  --color-sage-900: #18241D;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html {
+  font-family: var(--font-sans);
+  background-color: #F6F8F6;
+  color: #18241D;
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
+}
+
+.landing-rise {
+  animation: landing-rise 650ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+@keyframes landing-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Smooth focus visibility */
+:focus-visible {
+  outline: 2px solid #3D6B53;
+  outline-offset: 2px;
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #C9D6CC;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #9EB4A4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

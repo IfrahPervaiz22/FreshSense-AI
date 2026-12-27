@@ -1,0 +1,6 @@
+{
+  "name": "FreshSense AI",
+  "description": "Smart kitchen management dashboard for grocery inventory tracking, food waste prediction, recipe matching, meal planning, calorie estimation, and savings analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
