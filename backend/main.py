@@ -1,5 +1,4 @@
 import os
-from typing import Optional
 from fastapi import Depends, FastAPI, File, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -10,7 +9,7 @@ from app.auth import (
     SameOriginMutationError,
     clear_session_cookie,
 )
-from app.database import GroceryItem, ShoppingItem, get_db
+from app.database import GroceryItem, get_db
 from app.ml.placeholders import (
     detect_freshness_cnn,
     detect_groceries_yolo,
@@ -19,6 +18,8 @@ from app.ml.placeholders import (
 )
 from app.routers.auth import router as auth_router
 from app.routers.groceries import router as groceries_router
+from app.routers.recipes import router as recipes_router
+from app.routers.shopping import router as shopping_router
 
 app = FastAPI(
     title="FreshSense AI Backend",
@@ -65,16 +66,13 @@ async def same_origin_required_handler(
 
 app.include_router(auth_router)
 app.include_router(groceries_router)
+app.include_router(recipes_router)
+app.include_router(shopping_router)
 
 
 @app.get("/api/health")
 def health():
     return {"status": "ok", "backend": "fastapi", "database": "sqlite"}
-
-
-@app.get("/api/shopping")
-def list_shopping(db: Session = Depends(get_db)):
-    return db.query(ShoppingItem).all()
 
 
 @app.post("/api/ml/detect-groceries")
