@@ -168,9 +168,10 @@ class RemainingApiTests(unittest.TestCase):
             db.commit()
 
     def _seed_monthly_history(self, user_id: int, saved_cost: float = 0) -> None:
+        current_month = date.today()
         history = self.database.MonthlyWasteHistory(
-            month_label="December",
-            month_index=202612,
+            month_label=current_month.strftime("%b %Y"),
+            month_index=current_month.year * 12 + current_month.month,
             waste_cost=0,
             saved_cost=saved_cost,
             spend_cost=0,
@@ -632,6 +633,44 @@ class RemainingApiTests(unittest.TestCase):
                 self.assertEqual(response.json()["model_status"], status.json()[model_key])
                 self.assertEqual(response.json()[result_key], expected_result)
                 self.assertIn("note", response.json())
+
+    def test_frontend_serving_is_confined_to_dist_and_preserves_api_404s(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="freshsense frontend dist-") as directory:
+            frontend_dist = Path(directory) / "dist"
+            assets = frontend_dist / "assets"
+            assets.mkdir(parents=True)
+            (frontend_dist / "index.html").write_text(
+                "<main>FreshSense frontend</main>",
+                encoding="utf-8",
+            )
+            (assets / "app.js").write_text("window.ready = true;", encoding="utf-8")
+            (frontend_dist / "freshsense.sqlite").write_bytes(b"private database")
+            (frontend_dist / ".env").write_text(
+                "SECRET=private",
+                encoding="utf-8",
+            )
+            outside_file = Path(directory) / "private.txt"
+            outside_file.write_text("outside dist", encoding="utf-8")
+
+            with patch.object(self.main, "FRONTEND_DIST_DIR", frontend_dist):
+                homepage = self.client.get("/")
+                client_route = self.client.get("/dashboard/planner")
+                asset = self.client.get("/assets/app.js")
+                database_file = self.client.get("/freshsense.sqlite")
+                environment_file = self.client.get("/.env")
+                escaped_file = self.client.get("/%2e%2e/private.txt")
+                unknown_api = self.client.get("/api/not-a-real-endpoint")
+
+        self.assertEqual(homepage.status_code, 200)
+        self.assertIn("FreshSense frontend", homepage.text)
+        self.assertEqual(client_route.status_code, 200)
+        self.assertIn("FreshSense frontend", client_route.text)
+        self.assertEqual(asset.text, "window.ready = true;")
+        self.assertEqual(database_file.status_code, 404)
+        self.assertEqual(environment_file.status_code, 404)
+        self.assertNotIn("outside dist", escaped_file.text)
+        self.assertEqual(unknown_api.status_code, 404)
+        self.assertEqual(unknown_api.json(), {"error": "API endpoint not found."})
 
 
 if __name__ == "__main__":

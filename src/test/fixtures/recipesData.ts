@@ -1,6 +1,6 @@
-import type { RecipeDefinition, RecipeIngredient } from '../src/shared/types.js';
-import { RECIPE_INGREDIENT_ESTIMATES } from '../src/data/recipeIngredientEstimates.js';
-import { RECIPE_IMAGES } from '../src/data/recipeImages.js';
+import type { RecipeDefinition, RecipeIngredient } from '../../shared/types.js';
+import { RECIPE_INGREDIENT_ESTIMATES } from '../../data/recipeIngredientEstimates.js';
+import { RECIPE_IMAGES } from '../../data/recipeImages.js';
 
 function ingredientsForRecipe(recipeId: string): RecipeIngredient[] {
   const ingredients = RECIPE_INGREDIENT_ESTIMATES[recipeId];

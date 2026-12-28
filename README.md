@@ -1,20 +1,23 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# FreshSense AI
 
-# Run and deploy your AI Studio app
+FreshSense AI is a React + TypeScript frontend served during development by Vite,
+with a Python FastAPI backend and SQLite database.
 
-This contains everything you need to run your app locally.
+## Development
 
-View your app in AI Studio: https://ai.studio/apps/e9170ea8-0d0a-4e88-b0fe-c8e279f4f3b0
+Install the frontend dependencies with `npm install`. Follow
+[README_SETUP.md](README_SETUP.md) to create/use a separate development database
+copy and start FastAPI and Vite. The frontend calls relative `/api/...` routes;
+Vite proxies those requests to FastAPI.
 
-## Run Locally
+## Gemini configuration
 
-**Prerequisites:**  Node.js
+If Gemini features are enabled, set `GEMINI_API_KEY` in the FastAPI process
+environment (or in the backend's server-side `.env` file). Do not use a `VITE_`
+prefix or place the key in frontend code.
 
+## Production
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+Build the frontend with `npm run build`, then run FastAPI as documented in
+[README_SETUP.md](README_SETUP.md). FastAPI serves only the generated `dist`
+frontend and API routes; deploy it behind HTTPS for production use.

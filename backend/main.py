@@ -1,8 +1,10 @@
 import os
+from pathlib import Path
+
 from fastapi import FastAPI, Request
 from fastapi.exception_handlers import http_exception_handler as default_http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.auth import (
@@ -27,6 +29,8 @@ app = FastAPI(
     description="Python FastAPI + SQLite REST API with clearly labeled ML integration stubs.",
     version="0.1.0",
 )
+
+FRONTEND_DIST_DIR = Path(__file__).resolve().parent.parent / "dist"
 
 origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000").split(",")
 app.add_middleware(
@@ -97,3 +101,73 @@ app.include_router(vision_router)
 @app.get("/api/health")
 def health():
     return {"status": "ok", "backend": "fastapi", "database": "sqlite"}
+
+
+@app.get("/{frontend_path:path}", include_in_schema=False)
+def serve_frontend(frontend_path: str):
+    if frontend_path == "api" or frontend_path.startswith(("api/", "api\\")):
+        return JSONResponse(
+            status_code=404,
+            content={"error": "API endpoint not found."},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    frontend_root = FRONTEND_DIST_DIR.resolve()
+    if frontend_root != FRONTEND_DIST_DIR.absolute():
+        return JSONResponse(
+            status_code=404,
+            content={"error": "Frontend build not found."},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    index_file = frontend_root / "index.html"
+    if not index_file.is_file():
+        return JSONResponse(
+            status_code=404,
+            content={"error": "Frontend build not found."},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    requested_path = Path(frontend_path)
+    if requested_path.is_absolute() or any(
+        part == ".." or part.startswith(".") for part in requested_path.parts
+    ):
+        return JSONResponse(
+            status_code=404,
+            content={"error": "Not found."},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    requested_file = (frontend_root / requested_path).resolve()
+    try:
+        requested_file.relative_to(frontend_root)
+    except ValueError:
+        return JSONResponse(
+            status_code=404,
+            content={"error": "Not found."},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    if requested_file.is_file():
+        protected_suffixes = (
+            ".sqlite",
+            ".sqlite3",
+            ".sqlite-wal",
+            ".sqlite-shm",
+            ".db",
+            ".db-wal",
+            ".db-shm",
+            ".pem",
+            ".key",
+            ".p12",
+            ".pfx",
+        )
+        if requested_file.name.lower().endswith(protected_suffixes):
+            return JSONResponse(
+                status_code=404,
+                content={"error": "Not found."},
+                headers={"Cache-Control": "no-store"},
+            )
+        return FileResponse(requested_file)
+
+    return FileResponse(index_file)

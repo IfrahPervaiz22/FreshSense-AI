@@ -126,17 +126,16 @@ export function AboutPage() {
             <div>
               <h2 className="font-display text-xl font-bold">Primary application</h2>
               <p className="mt-2 text-sm leading-6 text-[#DAE6DC]">
-                React, TypeScript, Vite, Tailwind CSS, Node.js, Express, and SQLite persisted
-                through sql.js. Optional Google Gemini integrations provide server-side vision and
-                assistant capabilities when configured.
+                React, TypeScript, Vite, and Tailwind CSS run the frontend. Python FastAPI,
+                SQLAlchemy, and SQLite power the backend. Optional Google Gemini integrations
+                provide server-side vision and assistant capabilities when configured.
               </p>
             </div>
             <div>
               <h2 className="font-display text-xl font-bold">ML integration scaffold</h2>
               <p className="mt-2 text-sm leading-6 text-[#DAE6DC]">
-                The repository also includes a FastAPI and SQLAlchemy backend scaffold with
-                documented model integration points for future trained YOLO, scikit-learn, and
-                PyTorch models.
+                ML integration points for YOLO, scikit-learn, and PyTorch are documented, but
+                custom model weights are not trained or loaded.
               </p>
             </div>
           </div>

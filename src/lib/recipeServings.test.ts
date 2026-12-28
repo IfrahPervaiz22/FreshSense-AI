@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { RECIPES } from '../../server/recipesData';
+import { RECIPES } from '../test/fixtures/recipesData';
 import { RECIPE_INGREDIENT_ESTIMATES } from '../data/recipeIngredientEstimates';
 import { RECIPE_IMAGES } from '../data/recipeImages';
 import type { RecipeIngredient } from '../shared/types';

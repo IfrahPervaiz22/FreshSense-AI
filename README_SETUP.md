@@ -3,7 +3,6 @@
 The development frontend is **React + TypeScript + Vite** at
 `http://localhost:5173`. Vite proxies relative `/api/...` requests to the
 **Python FastAPI + SQLAlchemy** backend at `http://127.0.0.1:8000`.
-Express remains available as a legacy server and is not removed.
 
 ## 1. Prepare a development database copy
 
@@ -40,11 +39,28 @@ Open `http://localhost:5173`. The Vite server uses strict port binding and will
 report a conflict if port `5173` is occupied instead of selecting another port.
 FastAPI likewise reports an error if its configured port `8000` is occupied.
 
-## 4. Legacy Express server
+## 4. Production hosting
 
-The existing Express server remains available with `npm run dev:express`
-(port `3000`). It is not used by the Vite-to-FastAPI development setup. Do not
-configure Express and FastAPI to write to the same SQLite file.
+FastAPI serves the React single-page application from the generated `dist`
+directory, including client-side routes, while continuing to serve `/api/...`.
+It serves no files from the repository root, backend directory, or `data`
+directory. Build the frontend before starting FastAPI for production:
+
+```powershell
+npm run build
+$env:FRESHSENSE_DB_PATH = 'C:\path\to\the\deployment.sqlite'
+$env:APP_URL = 'https://your-public-hostname'
+$env:NODE_ENV = 'production'
+.\backend\.venv\Scripts\python.exe -m uvicorn main:app --app-dir .\backend --host 127.0.0.1 --port 8000
+```
+
+Put a TLS reverse proxy in front of Uvicorn for public deployment. Set
+`APP_URL` to the exact public origin and `FRESHSENSE_DB_PATH` to the intended
+deployment database; do not point it at either local development database.
+FastAPI returns API-style 404 responses for unknown `/api/...` paths.
+
+For local development, continue using the separate Vite and FastAPI commands
+above. `npm run dev` starts only Vite.
 
 ## Machine-learning integration points
 
