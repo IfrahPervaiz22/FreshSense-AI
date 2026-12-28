@@ -1,25 +1,25 @@
 import os
-from fastapi import Depends, FastAPI, File, Request, UploadFile
+from fastapi import FastAPI, File, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy.orm import Session
 
 from app.auth import (
     AuthenticationRequiredError,
     SameOriginMutationError,
     clear_session_cookie,
 )
-from app.database import GroceryItem, get_db
 from app.ml.placeholders import (
     detect_freshness_cnn,
     detect_groceries_yolo,
     estimate_calories_pytorch,
-    predict_waste_risk_sklearn,
 )
 from app.routers.auth import router as auth_router
+from app.routers.analytics import router as analytics_router
 from app.routers.groceries import router as groceries_router
+from app.routers.meals import router as meals_router
 from app.routers.recipes import router as recipes_router
 from app.routers.shopping import router as shopping_router
+from app.routers.waste import router as waste_router
 
 app = FastAPI(
     title="FreshSense AI Backend",
@@ -68,6 +68,9 @@ app.include_router(auth_router)
 app.include_router(groceries_router)
 app.include_router(recipes_router)
 app.include_router(shopping_router)
+app.include_router(meals_router)
+app.include_router(analytics_router)
+app.include_router(waste_router)
 
 
 @app.get("/api/health")
@@ -78,16 +81,6 @@ def health():
 @app.post("/api/ml/detect-groceries")
 async def ml_detect_groceries(file: UploadFile = File(...)):
     return detect_groceries_yolo(await file.read())
-
-
-@app.post("/api/ml/predict-waste-risk")
-def ml_predict_waste(db: Session = Depends(get_db)):
-    items = db.query(GroceryItem).filter(GroceryItem.status == "active").all()
-    features = [
-        {"id": i.id, "category": i.category, "expiry_date": i.expiry_date, "storage": i.storage_location}
-        for i in items
-    ]
-    return predict_waste_risk_sklearn(features)
 
 
 @app.post("/api/ml/estimate-calories")
