@@ -505,6 +505,59 @@ class RecipeShoppingApiTests(unittest.TestCase):
             stored = db.get(self.database.ShoppingItem, first.json()["id"])
         self.assertEqual(stored.user_id, self.user_a_id)
 
+    def test_purchased_status_toggles_persistently_and_remains_user_scoped(self) -> None:
+        item_id = self._seed_shopping_item(self.user_a_id, name="Checkbox Test Item")
+
+        checked = self.client_a.patch(
+            f"/api/shopping/{item_id}",
+            json={"purchased": True},
+            headers=self._headers(),
+        )
+        self.assertEqual(checked.status_code, 200)
+        self.assertTrue(checked.json()["purchased"])
+
+        other_user_update = self.client_b.patch(
+            f"/api/shopping/{item_id}",
+            json={"purchased": False},
+            headers=self._headers(),
+        )
+        self.assertEqual(other_user_update.status_code, 404)
+
+        persisted_checked = self.client_a.get("/api/shopping")
+        self.assertTrue(
+            next(
+                item for item in persisted_checked.json()["items"]
+                if item["id"] == item_id
+            )["purchased"]
+        )
+
+        unchecked = self.client_a.patch(
+            f"/api/shopping/{item_id}",
+            json={"purchased": False},
+            headers=self._headers(),
+        )
+        self.assertEqual(unchecked.status_code, 200)
+        self.assertFalse(unchecked.json()["purchased"])
+
+        persisted_unchecked = self.client_a.get("/api/shopping")
+        self.assertFalse(
+            next(
+                item for item in persisted_unchecked.json()["items"]
+                if item["id"] == item_id
+            )["purchased"]
+        )
+        with self.database.SessionLocal() as db:
+            stored = db.get(self.database.ShoppingItem, item_id)
+            grocery = db.execute(
+                select(self.database.GroceryItem).where(
+                    self.database.GroceryItem.user_id == self.user_a_id,
+                    self.database.GroceryItem.name == "Checkbox Test Item",
+                )
+            ).scalar_one_or_none()
+        self.assertEqual(stored.user_id, self.user_a_id)
+        self.assertEqual(stored.purchased, 0)
+        self.assertIsNone(grocery)
+
     def test_shopping_data_isolated_and_legacy_rows_hidden(self) -> None:
         user_a_id = self._seed_shopping_item(self.user_a_id, name="A item")
         user_b_id = self._seed_shopping_item(self.user_b_id, name="B item")

@@ -115,8 +115,15 @@ export function ShoppingPlannerPage({ onInventoryChanged }: { onInventoryChanged
   };
 
   const handleTogglePurchased = async (item: ShoppingItem) => {
+    const purchased = !item.purchased;
     try {
-      await api.updateShoppingItem(item.id, { purchased: !item.purchased });
+      await api.updateShoppingItem(item.id, { purchased });
+      notifySuccess(
+        purchased
+          ? `${item.name} marked as purchased!`
+          : `${item.name} marked as not purchased.`,
+        `shopping-item-purchase-state-${item.id}`
+      );
       await load();
     } catch (err) {
       setError((err as Error).message);
@@ -335,7 +342,9 @@ export function ShoppingPlannerPage({ onInventoryChanged }: { onInventoryChanged
             {items.map((item) => (
               <div
                 key={item.id}
-                className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#F8FBF8] transition-colors"
+                className={`px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                  item.purchased ? 'bg-[#F4F7F4]' : 'hover:bg-[#F8FBF8]'
+                }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <input
@@ -343,7 +352,7 @@ export function ShoppingPlannerPage({ onInventoryChanged }: { onInventoryChanged
                     checked={item.purchased}
                     onChange={() => handleTogglePurchased(item)}
                     className="w-4 h-4 accent-[#3D6B53] cursor-pointer"
-                    aria-label={`Mark ${item.name} purchased`}
+                    aria-label={`Mark ${item.name} ${item.purchased ? 'not purchased' : 'purchased'}`}
                   />
                   <div className="min-w-0">
                     <div

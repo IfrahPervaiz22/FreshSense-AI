@@ -45,11 +45,17 @@ export function SavingsPage() {
     load();
   }, []);
 
+  const history = Array.isArray(data?.history) ? data.history : [];
+  const hasHistory = history.length > 0;
+  const hasSpendHistory = history.some((row) => Number.isFinite(row.spend_cost) && row.spend_cost > 0);
+  const wasteReductionRate =
+    data && Number.isFinite(data.waste_reduction_rate) ? data.waste_reduction_rate : 0;
+
   const handleExportCsv = () => {
-    if (!data) return;
+    if (!data || !hasHistory) return;
     const rows = [
       ['Month', 'Saved ($)', 'Waste ($)', 'Spend ($)', 'Items Saved', 'Items Wasted'].join(','),
-      ...data.history.map((h) =>
+      ...history.map((h) =>
         [h.month_label, h.saved_cost, h.waste_cost, h.spend_cost, h.items_saved, h.items_wasted].join(',')
       ),
     ];
@@ -71,6 +77,15 @@ export function SavingsPage() {
     );
   }
 
+  if (!data && error) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Savings Dashboard" subtitle="Track cumulative food waste reduction and grocery spend." />
+        <ErrorBanner message={error} onRetry={load} />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -80,7 +95,8 @@ export function SavingsPage() {
           <button
             type="button"
             onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#224130] bg-white border border-[#D4DFD6] hover:bg-[#F2F7F3] rounded-xl cursor-pointer whitespace-nowrap"
+            disabled={!hasHistory}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#224130] bg-white border border-[#D4DFD6] hover:bg-[#F2F7F3] rounded-xl cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Download className="w-3.5 h-3.5" aria-hidden="true" />
             Export CSV
@@ -105,8 +121,8 @@ export function SavingsPage() {
         />
         <MetricCard
           label="Waste reduction trend"
-          value={`-${data?.waste_reduction_rate ?? 0}%`}
-          detail="First to latest tracked month"
+          value={wasteReductionRate > 0 ? `-${wasteReductionRate}%` : '0%'}
+          detail={hasHistory ? 'First to latest tracked month' : 'No monthly history tracked yet'}
           tone="sage"
         />
         <MetricCard
@@ -121,22 +137,35 @@ export function SavingsPage() {
           <h2 className="text-base font-semibold text-[#18241D]">Monthly Savings vs. Food Waste</h2>
           <p className="text-xs text-[#64786B] mt-0.5 mb-5">Dollars saved by using items before expiry vs. wasted.</p>
           <div className="h-[260px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data?.history ?? []} margin={{ top: 4, right: 12, left: -12, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E9EFEA" vertical={false} />
-                <XAxis dataKey="month_label" tick={{ fill: '#64786B', fontSize: 12 }} axisLine={false} tickLine={false} />
-                <YAxis tickFormatter={(v) => `$${v}`} tick={{ fill: '#64786B', fontSize: 12 }} axisLine={false} tickLine={false} />
-                <Tooltip
-                  formatter={(v: unknown, name: unknown) => [
-                    formatCurrency(Number(v)),
-                    String(name) === 'saved_cost' ? 'Saved' : 'Wasted',
-                  ]}
-                  contentStyle={{ borderRadius: '12px', border: '1px solid #DCE5DD', fontSize: '12px' }}
-                />
-                <Bar dataKey="saved_cost" fill="#3D6B53" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="waste_cost" fill="#D68B45" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            {hasHistory ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={history} margin={{ top: 4, right: 12, left: -12, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E9EFEA" vertical={false} />
+                  <XAxis dataKey="month_label" tick={{ fill: '#64786B', fontSize: 12 }} axisLine={false} tickLine={false} />
+                  <YAxis
+                    tickFormatter={(value) => formatCurrency(Number(value))}
+                    tick={{ fill: '#64786B', fontSize: 12 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip
+                    formatter={(value: unknown, name: unknown) => [
+                      formatCurrency(Number(value)),
+                      String(name) === 'saved_cost' ? 'Saved' : 'Wasted',
+                    ]}
+                    contentStyle={{ borderRadius: '12px', border: '1px solid #DCE5DD', fontSize: '12px' }}
+                  />
+                  <Bar dataKey="saved_cost" fill="#3D6B53" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="waste_cost" fill="#D68B45" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full flex items-center justify-center px-6 text-center" role="status">
+                <p className="text-sm text-[#64786B]">
+                  No savings data yet. Start tracking your groceries to see your progress.
+                </p>
+              </div>
+            )}
           </div>
         </div>
 
@@ -144,24 +173,35 @@ export function SavingsPage() {
           <h2 className="text-base font-semibold text-[#18241D]">Monthly Grocery Spend</h2>
           <p className="text-xs text-[#64786B] mt-0.5 mb-5">Tracked spend compared to previous months.</p>
           <div className="h-[260px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={data?.history ?? []} margin={{ top: 4, right: 12, left: -12, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E9EFEA" vertical={false} />
-                <XAxis dataKey="month_label" tick={{ fill: '#64786B', fontSize: 12 }} axisLine={false} tickLine={false} />
-                <YAxis tickFormatter={(v) => `$${v}`} tick={{ fill: '#64786B', fontSize: 12 }} axisLine={false} tickLine={false} />
-                <Tooltip
-                  formatter={(v: unknown) => [formatCurrency(Number(v)), 'Spend']}
-                  contentStyle={{ borderRadius: '12px', border: '1px solid #DCE5DD', fontSize: '12px' }}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="spend_cost"
-                  stroke="#2F5642"
-                  strokeWidth={2.5}
-                  dot={{ r: 4, fill: '#3D6B53' }}
-                />
-              </LineChart>
-            </ResponsiveContainer>
+            {hasSpendHistory ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={history} margin={{ top: 4, right: 12, left: -12, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E9EFEA" vertical={false} />
+                  <XAxis dataKey="month_label" tick={{ fill: '#64786B', fontSize: 12 }} axisLine={false} tickLine={false} />
+                  <YAxis
+                    tickFormatter={(value) => formatCurrency(Number(value))}
+                    tick={{ fill: '#64786B', fontSize: 12 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip
+                    formatter={(value: unknown) => [formatCurrency(Number(value)), 'Spend']}
+                    contentStyle={{ borderRadius: '12px', border: '1px solid #DCE5DD', fontSize: '12px' }}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="spend_cost"
+                    stroke="#2F5642"
+                    strokeWidth={2.5}
+                    dot={{ r: 4, fill: '#3D6B53' }}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full flex items-center justify-center px-6 text-center" role="status">
+                <p className="text-sm text-[#64786B]">No grocery spend has been recorded yet.</p>
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -183,16 +223,26 @@ export function SavingsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F0F4F1] text-sm font-mono tabular-nums">
-              {(data?.history ?? []).map((row) => (
-                <tr key={row.id} className="hover:bg-[#F8FBF8]">
-                  <td className="py-3 px-5 font-sans font-medium text-[#18241D]">{row.month_label}</td>
-                  <td className="py-3 px-4 text-right text-[#2D3E34]">{formatCurrency(row.spend_cost)}</td>
-                  <td className="py-3 px-4 text-right text-[#236943]">{formatCurrency(row.saved_cost)}</td>
-                  <td className="py-3 px-4 text-right text-[#8C5211]">{formatCurrency(row.waste_cost)}</td>
-                  <td className="py-3 px-4 text-right text-[#2D3E34]">{row.items_saved}</td>
-                  <td className="py-3 px-5 text-right text-[#64786B]">{row.items_wasted}</td>
+              {history.length > 0 ? (
+                history.map((row) => (
+                  <tr key={row.id} className="hover:bg-[#F8FBF8]">
+                    <td className="py-3 px-5 font-sans font-medium text-[#18241D]">{row.month_label}</td>
+                    <td className="py-3 px-4 text-right text-[#2D3E34]">
+                      {row.spend_cost > 0 ? formatCurrency(row.spend_cost) : 'Not tracked'}
+                    </td>
+                    <td className="py-3 px-4 text-right text-[#236943]">{formatCurrency(row.saved_cost)}</td>
+                    <td className="py-3 px-4 text-right text-[#8C5211]">{formatCurrency(row.waste_cost)}</td>
+                    <td className="py-3 px-4 text-right text-[#2D3E34]">{row.items_saved}</td>
+                    <td className="py-3 px-5 text-right text-[#64786B]">{row.items_wasted}</td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={6} className="px-5 py-6 text-center font-sans text-sm text-[#64786B]">
+                    No monthly records yet.
+                  </td>
                 </tr>
-              ))}
+              )}
             </tbody>
           </table>
         </div>

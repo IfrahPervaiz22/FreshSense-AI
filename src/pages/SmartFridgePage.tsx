@@ -173,9 +173,14 @@ export function SmartFridgePage({ onInventoryChanged }: { onInventoryChanged: ()
     }
   };
 
-  const handleStatusChange = async (id: number, status: 'consumed' | 'wasted' | 'active') => {
+  const handleStatusChange = async (item: GroceryItem, status: 'consumed' | 'wasted' | 'active') => {
     try {
-      await api.updateGrocery(id, { status });
+      await api.updateGrocery(item.id, { status });
+      if (status === 'consumed') {
+        notifySuccess(`${item.name} marked as consumed!`, `grocery-consumed-${item.id}`);
+      } else if (status === 'wasted') {
+        notifySuccess(`${item.name} marked as wasted.`, `grocery-wasted-${item.id}`);
+      }
       onInventoryChanged();
       await load();
     } catch (err) {
@@ -519,7 +524,7 @@ export function SmartFridgePage({ onInventoryChanged }: { onInventoryChanged: ()
                           <>
                             <button
                               type="button"
-                              onClick={() => handleStatusChange(item.id, 'consumed')}
+                              onClick={() => handleStatusChange(item, 'consumed')}
                               title="Mark as used (adds to savings)"
                               className="p-1.5 rounded-lg text-[#236943] hover:bg-[#EAF4ED] transition-colors cursor-pointer"
                             >
@@ -527,7 +532,7 @@ export function SmartFridgePage({ onInventoryChanged }: { onInventoryChanged: ()
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleStatusChange(item.id, 'wasted')}
+                              onClick={() => handleStatusChange(item, 'wasted')}
                               className="px-2 py-1 text-[11px] font-medium text-[#8C5211] hover:bg-[#FDF2E2] rounded-lg transition-colors cursor-pointer"
                             >
                               Wasted
@@ -536,7 +541,7 @@ export function SmartFridgePage({ onInventoryChanged }: { onInventoryChanged: ()
                         ) : (
                           <button
                             type="button"
-                            onClick={() => handleStatusChange(item.id, 'active')}
+                            onClick={() => handleStatusChange(item, 'active')}
                             className="px-2 py-1 text-[11px] font-medium text-[#2F5642] hover:bg-[#EAF2EC] rounded-lg transition-colors cursor-pointer"
                           >
                             Restore

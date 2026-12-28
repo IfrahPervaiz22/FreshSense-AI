@@ -328,6 +328,63 @@ def _validate_update_payload(body: Any) -> tuple[Optional[dict[str, Any]], Optio
     return updates, None
 
 
+def _update_monthly_waste_history_for_status(
+    db: Session,
+    user_id: int,
+    old_status: str,
+    new_status: str,
+    old_cost: float,
+) -> None:
+    if old_status != "active" or new_status not in {"consumed", "wasted"}:
+        return
+
+    event_cost = math.floor(old_cost * 100 + 0.5) / 100
+    current_month = datetime.now(timezone.utc)
+    month_index = current_month.year * 12 + current_month.month
+    history = db.execute(
+        select(MonthlyWasteHistory)
+        .where(
+            MonthlyWasteHistory.user_id == user_id,
+            MonthlyWasteHistory.month_index == month_index,
+        )
+        .order_by(MonthlyWasteHistory.id.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    if history is None:
+        db.add(
+            MonthlyWasteHistory(
+                month_label=current_month.strftime("%b %Y"),
+                month_index=month_index,
+                waste_cost=event_cost if new_status == "wasted" else 0,
+                saved_cost=event_cost if new_status == "consumed" else 0,
+                spend_cost=0,
+                items_saved=int(new_status == "consumed"),
+                items_wasted=int(new_status == "wasted"),
+                user_id=user_id,
+            )
+        )
+        return
+
+    if new_status == "consumed":
+        db.execute(
+            update(MonthlyWasteHistory)
+            .where(MonthlyWasteHistory.id == history.id)
+            .values(
+                saved_cost=func.round(MonthlyWasteHistory.saved_cost + event_cost, 2),
+                items_saved=MonthlyWasteHistory.items_saved + 1,
+            )
+        )
+    else:
+        db.execute(
+            update(MonthlyWasteHistory)
+            .where(MonthlyWasteHistory.id == history.id)
+            .values(
+                waste_cost=func.round(MonthlyWasteHistory.waste_cost + event_cost, 2),
+                items_wasted=MonthlyWasteHistory.items_wasted + 1,
+            )
+        )
+
+
 @router.get("")
 def list_groceries(
     response: Response,
@@ -415,45 +472,13 @@ def update_grocery(
         for field, value in updates.items():
             if value is not None:
                 setattr(item, field, value)
-        next_status = item.status
-
-        if old_status == "active" and next_status in {"consumed", "wasted"}:
-            latest_month = db.execute(
-                select(func.max(MonthlyWasteHistory.month_index)).where(
-                    MonthlyWasteHistory.user_id == user.id
-                )
-            ).scalar_one()
-            if latest_month is not None:
-                if next_status == "consumed":
-                    db.execute(
-                        update(MonthlyWasteHistory)
-                        .where(
-                            MonthlyWasteHistory.user_id == user.id,
-                            MonthlyWasteHistory.month_index == latest_month,
-                        )
-                        .values(
-                            saved_cost=func.round(
-                                MonthlyWasteHistory.saved_cost + old_cost,
-                                2,
-                            ),
-                            items_saved=MonthlyWasteHistory.items_saved + 1,
-                        )
-                    )
-                else:
-                    db.execute(
-                        update(MonthlyWasteHistory)
-                        .where(
-                            MonthlyWasteHistory.user_id == user.id,
-                            MonthlyWasteHistory.month_index == latest_month,
-                        )
-                        .values(
-                            waste_cost=func.round(
-                                MonthlyWasteHistory.waste_cost + old_cost,
-                                2,
-                            ),
-                            items_wasted=MonthlyWasteHistory.items_wasted + 1,
-                        )
-                    )
+        _update_monthly_waste_history_for_status(
+            db,
+            user.id,
+            old_status,
+            item.status,
+            old_cost,
+        )
 
         db.commit()
         db.refresh(item)

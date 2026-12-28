@@ -6,3 +6,10 @@ coverage/
 *.log
 .env*
 !.env.example
+
+/backend/.venv/
+/data/freshsense-dev.sqlite
+/data/freshsense-dev.sqlite-*
+__pycache__/
+*.pyc
+.vscode/

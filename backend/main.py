@@ -1,24 +1,25 @@
 import os
-from fastapi import FastAPI, File, Request, UploadFile
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import http_exception_handler as default_http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.auth import (
     AuthenticationRequiredError,
     SameOriginMutationError,
     clear_session_cookie,
 )
-from app.ml.placeholders import (
-    detect_freshness_cnn,
-    detect_groceries_yolo,
-    estimate_calories_pytorch,
-)
-from app.routers.auth import router as auth_router
 from app.routers.analytics import router as analytics_router
+from app.routers.assistant import router as assistant_router
+from app.routers.auth import router as auth_router
+from app.routers.calories import router as calories_router
 from app.routers.groceries import router as groceries_router
 from app.routers.meals import router as meals_router
+from app.routers.ml import router as ml_router
 from app.routers.recipes import router as recipes_router
 from app.routers.shopping import router as shopping_router
+from app.routers.vision import router as vision_router
 from app.routers.waste import router as waste_router
 
 app = FastAPI(
@@ -64,6 +65,22 @@ async def same_origin_required_handler(
     )
 
 
+@app.exception_handler(StarletteHTTPException)
+async def api_not_found_handler(
+    request: Request,
+    exception: StarletteHTTPException,
+) -> JSONResponse:
+    if exception.status_code == 404 and (
+        request.url.path == "/api" or request.url.path.startswith("/api/")
+    ):
+        return JSONResponse(
+            status_code=404,
+            content={"error": "API endpoint not found."},
+            headers={"Cache-Control": "no-store"},
+        )
+    return await default_http_exception_handler(request, exception)
+
+
 app.include_router(auth_router)
 app.include_router(groceries_router)
 app.include_router(recipes_router)
@@ -71,23 +88,12 @@ app.include_router(shopping_router)
 app.include_router(meals_router)
 app.include_router(analytics_router)
 app.include_router(waste_router)
+app.include_router(calories_router)
+app.include_router(assistant_router)
+app.include_router(ml_router)
+app.include_router(vision_router)
 
 
 @app.get("/api/health")
 def health():
     return {"status": "ok", "backend": "fastapi", "database": "sqlite"}
-
-
-@app.post("/api/ml/detect-groceries")
-async def ml_detect_groceries(file: UploadFile = File(...)):
-    return detect_groceries_yolo(await file.read())
-
-
-@app.post("/api/ml/estimate-calories")
-async def ml_estimate_calories(file: UploadFile = File(...)):
-    return estimate_calories_pytorch(await file.read())
-
-
-@app.post("/api/ml/detect-freshness")
-async def ml_detect_freshness(file: UploadFile = File(...)):
-    return detect_freshness_cnn(await file.read())

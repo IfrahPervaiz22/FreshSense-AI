@@ -389,7 +389,7 @@ class GroceryApiTests(unittest.TestCase):
         self.assertEqual(missing_delete.status_code, 404)
         self.assertEqual(missing_patch.json(), {"error": "Grocery item not found."})
 
-    def test_waste_and_savings_transitions_update_latest_owned_month(self) -> None:
+    def test_waste_and_savings_transitions_update_current_owned_month(self) -> None:
         wasted_id = self._seed_grocery(
             self.user_a_id,
             name="Wasted transition",
@@ -405,12 +405,14 @@ class GroceryApiTests(unittest.TestCase):
             name="Other user transition",
             estimated_cost=9.00,
         )
+        current_month = datetime.now(timezone.utc)
+        current_month_index = current_month.year * 12 + current_month.month
         with self.database.SessionLocal() as db:
             db.add_all(
                 [
                     self.database.MonthlyWasteHistory(
                         month_label="Earlier",
-                        month_index=1,
+                        month_index=current_month_index - 1,
                         waste_cost=10,
                         saved_cost=20,
                         spend_cost=100,
@@ -419,8 +421,8 @@ class GroceryApiTests(unittest.TestCase):
                         user_id=self.user_a_id,
                     ),
                     self.database.MonthlyWasteHistory(
-                        month_label="Latest",
-                        month_index=2,
+                        month_label=current_month.strftime("%b %Y"),
+                        month_index=current_month_index,
                         waste_cost=30,
                         saved_cost=40,
                         spend_cost=200,
@@ -493,6 +495,55 @@ class GroceryApiTests(unittest.TestCase):
                 ),
                 (50, 60, 5, 6),
             )
+
+    def test_first_status_transitions_create_current_month_history_for_owner(self) -> None:
+        wasted_id = self._seed_grocery(
+            self.user_a_id,
+            name="First wasted transition",
+            estimated_cost=4.25,
+        )
+        consumed_id = self._seed_grocery(
+            self.user_a_id,
+            name="First consumed transition",
+            estimated_cost=6.50,
+        )
+        current_month = datetime.now(timezone.utc)
+        current_month_index = current_month.year * 12 + current_month.month
+
+        wasted = self.client_a.patch(
+            f"/api/groceries/{wasted_id}",
+            json={"status": "wasted"},
+            headers=self._headers(),
+        )
+        consumed = self.client_a.patch(
+            f"/api/groceries/{consumed_id}",
+            json={"status": "consumed"},
+            headers=self._headers(),
+        )
+
+        self.assertEqual(wasted.status_code, 200)
+        self.assertEqual(consumed.status_code, 200)
+        savings = self.client_a.get("/api/savings")
+        self.assertEqual(savings.status_code, 200)
+        data = savings.json()
+        self.assertEqual(len(data["history"]), 1)
+        self.assertEqual(data["history"][0]["month_index"], current_month_index)
+        self.assertEqual(
+            data["history"][0]["month_label"],
+            current_month.strftime("%b %Y"),
+        )
+        self.assertEqual(data["history"][0]["waste_cost"], 4.25)
+        self.assertEqual(data["history"][0]["saved_cost"], 6.5)
+        self.assertEqual(data["history"][0]["items_wasted"], 1)
+        self.assertEqual(data["history"][0]["items_saved"], 1)
+        self.assertEqual(data["cumulative_waste"], 4.25)
+        self.assertEqual(data["cumulative_saved"], 6.5)
+
+        other_user_savings = self.client_b.get("/api/savings")
+        self.assertEqual(other_user_savings.status_code, 200)
+        self.assertEqual(other_user_savings.json()["history"], [])
+        self.assertEqual(other_user_savings.json()["cumulative_waste"], 0)
+        self.assertEqual(other_user_savings.json()["cumulative_saved"], 0)
 
     def test_database_errors_return_generic_messages(self) -> None:
         def fail_grocery_select(connection, cursor, statement, parameters, context, executemany):
